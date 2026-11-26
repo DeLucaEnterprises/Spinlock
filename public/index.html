@@ -115,7 +115,31 @@
   footer{border-top:1px solid var(--line);margin-top:8px;padding-top:14px;color:var(--steel-dim);font-size:12.5px;line-height:1.6}
   footer b{color:var(--steel)}
   .sr{position:absolute;left:-9999px}
+  /* ---------- Sensor demo ---------- */
+  .demo-badge{display:inline-block;padding:5px 10px;font-weight:900;letter-spacing:.12em;font-size:12px;
+    background:var(--amber);color:#241a05;text-transform:uppercase;vertical-align:middle;margin-left:8px}
+  .sensor-viewport{position:relative;height:460px;background:#000;border:1px solid var(--line);overflow:hidden}
+  @media (max-width:760px){.sensor-viewport{height:340px}}
+  .sensor-viewport canvas{width:100%;height:100%;display:block}
+  .sensor-viewport .fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
+    color:var(--steel);font-size:14px;line-height:1.6;padding:24px;text-align:center}
+  .video-inset{position:absolute;right:10px;bottom:10px;width:230px;border:2px solid var(--red);background:#000}
+  .video-inset video{width:100%;max-height:none;border:0;display:block}
+  .video-inset .cap{position:absolute;top:0;left:0;background:var(--red);color:#fff;font-weight:900;font-size:11px;
+    letter-spacing:.12em;padding:4px 8px;text-transform:uppercase}
+  @media (max-width:760px){.video-inset{width:150px}}
+  .sensor-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+  @media (max-width:760px){.sensor-stats{grid-template-columns:repeat(2,1fr)}}
+  .sensor-stats .stat .v{font-size:24px}
+  .scrub{flex:1;min-width:180px;accent-color:var(--red)}
+  .cam-btns{display:flex;gap:8px;flex-wrap:wrap}
+  .cam-btns .btn[aria-pressed="true"]{background:var(--red);border-color:var(--red);color:#fff}
+  .sensor-charts{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:760px){.sensor-charts{grid-template-columns:1fr}}
+  .sensor-summary{display:flex;gap:14px;align-items:center;flex-wrap:wrap;border:2px solid var(--line);padding:14px;background:#0d0d0f;margin:14px 0}
+  .sensor-summary .call{font-size:24px}
 </style>
+<script defer src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -141,6 +165,7 @@
   <nav class="tabs" role="tablist" aria-label="SPINLOCK modes">
     <button class="tab" role="tab" id="tabBtnClip" aria-selected="true" data-tab="clip" type="button">Clip analysis</button>
     <button class="tab" role="tab" id="tabBtnLive" aria-selected="false" data-tab="live" type="button">Live camera</button>
+    <button class="tab" role="tab" id="tabBtnSensor" aria-selected="false" data-tab="sensor" type="button">Sensor demo</button>
     <button class="tab" role="tab" id="tabBtnRuns" aria-selected="false" data-tab="runs" type="button">Run sheet</button>
   </nav>
 
@@ -261,6 +286,75 @@
     </div>
   </section>
 
+  <!-- ============ SENSOR DEMO ============ -->
+  <section id="tab-sensor" role="tabpanel" aria-labelledby="tabBtnSensor" hidden>
+    <div class="panel">
+      <h2>Sensor <em>demo</em><span class="demo-badge">Demo</span></h2>
+      <p class="hint">How SPINLOCK would work with a sensor on the board instead of a camera. A board-mounted IMU (gyro + accelerometer + barometer) streams at 100&nbsp;Hz; the board's rotation comes straight from the gyro, not from judging facing in video frames — so the same trick gives the same answer every time. <b>This tab is a demo:</b> no real sensor is connected. The sensor stream is simulated from the reference clip's known trick (frontside 180, takeoff 1.45s, landing 4.84s) and the 3D board re-creates the trick in a virtual slope, in sync with the clip. It runs without the models — no API calls.</p>
+
+      <div class="sensor-viewport" id="sensorViewport">
+        <div class="fallback" id="sensorFallback">Loading 3D scene…</div>
+        <div class="video-inset" id="demoVideoWrap" hidden>
+          <span class="cap">Reference clip</span>
+          <video id="demoVideo" muted playsinline preload="metadata" data-src="/demo-180.mp4"></video>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:14px;align-items:center">
+        <button id="demoPlayBtn" class="btn btn-primary" type="button">▶ Play demo</button>
+        <button id="demoReplayBtn" class="btn btn-ghost" type="button">Replay</button>
+        <input id="demoScrub" class="scrub" type="range" min="0" max="7.25" step="0.01" value="0" aria-label="Demo scrub">
+        <span id="demoTime" style="font-variant-numeric:tabular-nums;font-weight:800;min-width:110px;text-align:right">0.00s / 7.25s</span>
+      </div>
+      <div class="row" style="margin-top:12px;align-items:center">
+        <div>
+          <label style="margin:0 0 6px">Playback speed</label>
+          <div class="cam-btns" id="demoSpeedBtns">
+            <button class="btn btn-ghost btn-sm" type="button" data-speed="0.5" aria-pressed="false">0.5×</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-speed="1" aria-pressed="true">1×</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-speed="2" aria-pressed="false">2×</button>
+          </div>
+        </div>
+        <div>
+          <label style="margin:0 0 6px">3D camera</label>
+          <div class="cam-btns" id="demoCamBtns">
+            <button class="btn btn-ghost btn-sm" type="button" data-cam="follow" aria-pressed="true">Follow</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-cam="orbit" aria-pressed="false">Orbit</button>
+            <button class="btn btn-ghost btn-sm" type="button" data-cam="top" aria-pressed="false">Top</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sensor-stats">
+        <div class="stat"><div class="v" id="sensYaw">0°</div><div class="k">Yaw · total rotation</div></div>
+        <div class="stat"><div class="v" id="sensRate">0°/s</div><div class="k">Yaw rate · gyro</div></div>
+        <div class="stat"><div class="v" id="sensAlt">0.0m</div><div class="k">Altitude · barometer</div></div>
+        <div class="stat"><div class="v" id="sensVert">0.0m/s</div><div class="k">Vertical speed</div></div>
+        <div class="stat"><div class="v" id="sensPitch">−2°</div><div class="k">Pitch</div></div>
+        <div class="stat"><div class="v" id="sensRoll">0°</div><div class="k">Roll</div></div>
+        <div class="stat"><div class="v" id="sensAir">0.00s</div><div class="k">Airtime</div></div>
+        <div class="stat"><div class="v" id="sensPhase">Approach</div><div class="k">Phase</div></div>
+      </div>
+
+      <div class="sensor-charts">
+        <div>
+          <canvas id="sensYawChart" class="chart" width="640" height="180"></canvas>
+          <p class="hint">Yaw angle from the gyro, integrated — a clean ramp from 0° to 180° across the air. No facing judgement, no unwrap, no fit.</p>
+        </div>
+        <div>
+          <canvas id="sensRateChart" class="chart" width="640" height="180"></canvas>
+          <p class="hint">Yaw rate (spin speed) across the air. Smooth rise and fall — the peak is the spin rate the video pipeline can only estimate.</p>
+        </div>
+      </div>
+
+      <div class="sensor-summary">
+        <span id="sensVerdict" class="call UNVERIFIED">—</span>
+        <div class="detail" id="sensDetail">Press play. The sensor result fills in as the trick runs.</div>
+      </div>
+      <p class="hint">Sensor: simulated IMU @ 100&nbsp;Hz (gyro ±2000°/s, accelerometer, barometer). Reference clip: the 180 test clip (frontside 180, rider in black/yellow). The 3D board is driven entirely by the sensor stream — position, yaw, pitch, roll and height — with the red trail tracing the flight path. Scrub the slider and the board, the video, the readouts and both charts move together.</p>
+    </div>
+  </section>
+
   <!-- ============ RESULTS ============ -->
   <section id="results" class="panel" hidden>
     <h2>Run <em>result</em></h2>
@@ -302,7 +396,7 @@
 
   <footer>
     <b>How SPINLOCK measures.</b> Frames are extracted in your browser. Takeoff/landing come from judging board-to-snow contact frame by frame — that works on follow-cam footage, where board height in the frame cannot, because the camera tilts with the rider. SAM 3.1 (Meta) segments the snowboard in each window frame to confirm the board lock, and segments the rider to crop in tight: facing is judged on enlarged rider crops, not on tiny full frames. Rotation comes from the rider's facing two ways: Muse Spark 1.3 (Meta) estimates the facing (yaw) in each crop, unwrapped and fit to a steady spin curve for the rotation curve and spin rates; and a separate facing call judges coarse facing (front / right / back / left) on the same crops as separate images, turned into a rotation total in code — and a second facing read on offset frames must agree on that total before it locks, because the landing facing is the fragile judgement. The facing progression is the total: when it shows a completed turn — all four facings visited in order — the total follows the completed-cycle rule, because spins land in multiples of 180°. The per-frame yaw curve is a fragile corroborator (on one real 180 it read 485° while the facing progression said 180°), so its rates and curve are scaled to the facing total, and the run notes always show the facing progression and the fit value. When the facing cannot confirm a total and the yaw steps collapse late in the window — the model losing the facing once the rider's back is presented on a fast spin — the total falls back to the peak spin rate times the airtime (a rate rescue, Nov 20: a real frontside 540 read 326° by the fit while its peak rate of 287°/s over 1.84s of air implies 528°); a rate-rescued total caps at CLOSE, never LOCKED. <b>LOCKED</b> means the facing progression and the curve fit confirm the same trick (within 120°, same direction, confident), or the completed-cycle rule fired with the fit in the same ballpark, with both facing reads agreeing. <b>CLOSE</b> means the facing total stands but the fit disagrees beyond 120° (up to a full turn), or the fit sits halfway between two totals so the cycle count is ambiguous. <b>DISPUTED</b> means opposite directions, disagreement over a full turn, or the two facing reads disagree. <b>UNVERIFIED</b> means the facing progression could not confirm a trick — including when both totals are 0°. No rotation, takeoff, or landing value is ever invented or filled in.
-    <br><b>Limits, honestly.</b> One camera gives a 2D view — a board seen edge-on or hidden by spray can be missed or misread, which is why board-found rate and the Spark check are always shown. Direct video links need CORS permission from their host. Platform watch pages (YouTube, Vimeo, social) cannot be frame-sampled in a browser. Built for the Cloudflare × U.S. Ski &amp; Snowboard Challenge 1 (Snowboard Rotation Analysis). Meta API key stays server-side as a Worker secret and is never in the browser, the repo, or logs. SPINLOCK build v3.6.2.
+    <br><b>Limits, honestly.</b> One camera gives a 2D view — a board seen edge-on or hidden by spray can be missed or misread, which is why board-found rate and the Spark check are always shown. Direct video links need CORS permission from their host. Platform watch pages (YouTube, Vimeo, social) cannot be frame-sampled in a browser. Built for the Cloudflare × U.S. Ski &amp; Snowboard Challenge 1 (Snowboard Rotation Analysis). A <b>Sensor demo</b> tab shows how the same analysis would work with a board-mounted IMU: a simulated sensor stream (analytic profile from the reference clip's known frontside 180) drives a 3D recreation of the board on a virtual slope, in sync with the clip — clearly badged DEMO, no real sensor connected, and it runs without the models. Meta API key stays server-side as a Worker secret and is never in the browser, the repo, or logs. SPINLOCK build v3.7.
   </footer>
 </div>
 <script>
@@ -342,10 +436,11 @@ function hide(el) { el.classList.remove("show"); }
 document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
-    for (const name of ["clip", "live", "runs"]) {
+    for (const name of ["clip", "live", "sensor", "runs"]) {
       $("tab-" + name).hidden = btn.dataset.tab !== name;
     }
     if (btn.dataset.tab === "runs") renderRuns();
+    if (btn.dataset.tab === "sensor") sensorStart();
   });
 });
 
@@ -935,6 +1030,85 @@ function inconclusiveVerification({ pose, fitTotal, fitDirection, bucketError })
  * Returns { pose, bucket, snap, primary_total, secondAgreed,
  * secondSequence, secondKept } or null when neither read returned a pose.
  */
+/* =====================================================================
+   Sensor demo — simulated board IMU, synchronized to the reference clip.
+   The demo's sensor stream is an analytic profile built from the
+   clip's known trick (frontside 180, takeoff 1.45s, landing 4.84s),
+   so it is identical on every run — that is the point of the demo:
+   a gyro measures the spin directly, where video has to judge facing
+   frame by frame. The yaw rate is a sin^2 bump across the air, so the
+   yaw angle is its exact integral and lands on 180 at the landing.
+   ===================================================================== */
+const SENSOR_DEMO = {
+  video: "/demo-180.mp4",
+  duration: 7.25,
+  takeoff: 1.45,
+  landing: 4.84,
+  totalDeg: 180,
+  maxAlt: 2.2,      // metres above the slope at mid-air
+  speed: 8,         // m/s along the fall line
+  lipHeight: 0.9,   // kicker lip above the approach snow
+  slope: 0.10,      // downhill grade past the lip
+  kickerLen: 5,     // metres of ramp before the lip
+};
+
+/** Ground height of the virtual slope at forward position x (metres).
+ * Flat approach, a straight kicker ramp rising to the lip, then a
+ * steady downhill. Continuous at both joins. */
+function sensorGroundY(x) {
+  const d = SENSOR_DEMO;
+  if (x < -d.kickerLen) return 0;
+  if (x <= 0) return d.lipHeight * ((x + d.kickerLen) / d.kickerLen);
+  return d.lipHeight - d.slope * x;
+}
+
+/** Sensor state at video time t (seconds). Pure: the same t always
+ * gives the same state. Returns { t, airborne, phase, yaw, yawRate,
+ * pitch, roll, altitude, vertSpeed }. */
+function sensorStateAt(t) {
+  const d = SENSOR_DEMO;
+  const T = d.landing - d.takeoff;
+  const peak = (2 * d.totalDeg) / T; // sin^2 bump integrates to total/2 over the air
+  const base = { t, airborne: false, phase: "Approach", yaw: 0, yawRate: 0, pitch: -2, roll: 0, altitude: 0, vertSpeed: 0 };
+  if (t < d.takeoff) return base;
+  if (t >= d.landing) return { ...base, phase: "Riding away", yaw: d.totalDeg };
+  const u = (t - d.takeoff) / T; // 0 at takeoff, 1 at landing
+  const yaw = d.totalDeg * (u - Math.sin(2 * Math.PI * u) / (2 * Math.PI));
+  const yawRate = peak * Math.pow(Math.sin(Math.PI * u), 2);
+  const altitude = d.maxAlt * 4 * u * (1 - u);
+  const vertSpeed = (d.maxAlt * 4 * (1 - 2 * u)) / T;
+  return {
+    t, airborne: true, phase: "Airborne",
+    yaw, yawRate,
+    pitch: -2 + 14 * Math.sin(Math.PI * u),
+    roll: 8 * Math.sin(2 * Math.PI * u),
+    altitude, vertSpeed,
+  };
+}
+
+/** Board position in the virtual slope at video time t. x runs along
+ * the fall line (0 = the lip), y is ground height + sensor altitude. */
+function sensorTrackAt(t) {
+  const d = SENSOR_DEMO;
+  const x = d.speed * (t - d.takeoff);
+  const s = sensorStateAt(t);
+  return { x, y: sensorGroundY(x) + s.altitude, z: 0 };
+}
+
+/** The demo's final result — deterministic, from the sensor stream. */
+function sensorSummary() {
+  const d = SENSOR_DEMO;
+  const T = d.landing - d.takeoff;
+  return {
+    trick: "Frontside 180",
+    total_degrees: d.totalDeg,
+    airtime: T,
+    peak_rate: (2 * d.totalDeg) / T,
+    max_alt: d.maxAlt,
+    agreement: "LOCKED",
+  };
+}
+
 function combinePoseReads(a, b, fitDirection) {
   const has = (x) => x && x.pose && !x.__poseFailed;
   const clean = (x) => has(x) && x.bucket && !x.bucket.error && Number.isFinite(Number(x.primary_total));
@@ -1018,6 +1192,270 @@ function cropRectForBox(box, imgW, imgH, margin) {
   let sy = Math.max(0, Math.min(imgH - size, y1 + (side - size) / 2));
   sx = Math.floor(sx); sy = Math.floor(sy);
   return { sx, sy, sw: Math.floor(size), sh: Math.floor(size) };
+}
+
+/* ---------------- Sensor demo controller ----------------
+   The reference video is the master clock: every frame the board's
+   3D pose, the telemetry, the charts and the scrub slider all read
+   video.currentTime through sensorStateAt / sensorTrackAt. Scrubbing
+   the video scrubs the whole demo. No model calls, no network beyond
+   the clip and the three.js CDN. */
+const sensorDemo = {
+  started: false, threeOK: false, looping: false, camMode: "follow",
+  scene: null, camera: null, renderer: null, board: null, trail: null,
+  trailCount: 0, yawSamples: [], rateSamples: [], lastChart: 0, orbitA: 0,
+};
+
+function sensorStart() {
+  if (sensorDemo.started) {
+    if (!sensorDemo.looping) sensorLoop();
+    return;
+  }
+  sensorDemo.started = true;
+  const v = $("demoVideo");
+  if (!v.src) { v.src = v.dataset.src; v.load(); }
+  $("demoVideoWrap").hidden = false;
+  sensorDemo.threeOK = sensorInit3D();
+  // Precompute chart series once (the profile is analytic).
+  for (let t = 0; t <= SENSOR_DEMO.duration + 1e-9; t += 0.05) {
+    const s = sensorStateAt(t);
+    sensorDemo.yawSamples.push({ t, v: s.yaw });
+    sensorDemo.rateSamples.push({ t, v: s.yawRate });
+  }
+  $("demoPlayBtn").addEventListener("click", () => {
+    if (v.paused) { v.play().catch(() => {}); $("demoPlayBtn").textContent = "❚❚ Pause"; }
+    else { v.pause(); $("demoPlayBtn").textContent = "▶ Play demo"; }
+  });
+  $("demoReplayBtn").addEventListener("click", () => {
+    v.currentTime = 0; v.play().catch(() => {}); $("demoPlayBtn").textContent = "❚❚ Pause";
+  });
+  v.addEventListener("ended", () => { $("demoPlayBtn").textContent = "▶ Play demo"; });
+  $("demoScrub").addEventListener("input", (e) => { v.currentTime = parseFloat(e.target.value); });
+  $("demoSpeedBtns").querySelectorAll("button").forEach((b) => {
+    b.addEventListener("click", () => {
+      v.playbackRate = parseFloat(b.dataset.speed);
+      $("demoSpeedBtns").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    });
+  });
+  $("demoCamBtns").querySelectorAll("button").forEach((b) => {
+    b.addEventListener("click", () => {
+      sensorDemo.camMode = b.dataset.cam;
+      $("demoCamBtns").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    });
+  });
+  sensorLoop();
+}
+
+function sensorInit3D() {
+  const vp = $("sensorViewport");
+  if (typeof THREE === "undefined") {
+    $("sensorFallback").textContent = "3D scene could not load — three.js failed to load from its CDN. The reference video, telemetry and charts below still work; check the connection and reopen this tab.";
+    return false;
+  }
+  const fb = $("sensorFallback");
+  if (fb) fb.remove();
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.domElement.style.position = "absolute";
+  renderer.domElement.style.inset = "0";
+  vp.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x8ab6e6);
+  scene.fog = new THREE.Fog(0x8ab6e6, 70, 160);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
+  camera.position.set(-9, 4, 10);
+  camera.lookAt(0, 1, 0);
+  scene.add(new THREE.HemisphereLight(0xdfefff, 0xe8e2d5, 0.95));
+  const sun = new THREE.DirectionalLight(0xfff2d9, 1.7);
+  sun.position.set(-20, 30, 25);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.left = -30; sun.shadow.camera.right = 30;
+  sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
+  sun.shadow.camera.far = 140;
+  scene.add(sun); scene.add(sun.target);
+  // Terrain ribbon following sensorGroundY exactly — approach, kicker, downhill.
+  const xs = [-45, -20, -10, -5, -2.5, 0, 2, 5, 10, 15, 20, 30, 40, 50, 65];
+  const pos = [], idx = [];
+  xs.forEach((x) => { const y = sensorGroundY(x); pos.push(x, y, -30, x, y, 30); });
+  for (let i = 0; i < xs.length - 1; i++) {
+    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
+    idx.push(a, b, c, b, d, c);
+  }
+  const terrain = new THREE.BufferGeometry();
+  terrain.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  terrain.setIndex(idx);
+  terrain.computeVertexNormals();
+  const snow = new THREE.Mesh(terrain, new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.95 }));
+  snow.receiveShadow = true;
+  scene.add(snow);
+  // Pines and course poles, placed on the terrain.
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 1 });
+  const pineMat = new THREE.MeshStandardMaterial({ color: 0x1e5c2e, roughness: 0.9 });
+  const treeSpots = [[-30, -14], [-22, 12], [-14, -18], [-8, 16], [6, -13], [12, 15], [18, -17], [26, 12], [34, -14], [42, 16], [50, -12], [58, 14], [-35, 18], [-38, -10], [22, 20], [30, -22]];
+  treeSpots.forEach(([x, z], i) => {
+    const s = 0.8 + (i % 3) * 0.25, gy = sensorGroundY(x);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * s, 0.22 * s, 1.2 * s, 6), trunkMat);
+    trunk.position.set(x, gy + 0.6 * s, z); trunk.castShadow = true;
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.4 * s, 4.5 * s, 8), pineMat);
+    cone.position.set(x, gy + 1.2 * s + 2.25 * s, z); cone.castShadow = true;
+    scene.add(trunk, cone);
+  });
+  const poleCols = [0xe10600, 0x2563eb];
+  [[-6, -4], [-6, 4], [10, -5], [10, 5], [22, -5], [22, 5]].forEach(([x, z], i) => {
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.07, 0.07, 2.4, 8),
+      new THREE.MeshStandardMaterial({ color: poleCols[i % 2], roughness: 0.6 }));
+    pole.position.set(x, sensorGroundY(x) + 1.2, z); pole.castShadow = true;
+    scene.add(pole);
+  });
+  // The snowboard: deck, red top sheet, white base, upturned nose, two bindings.
+  const board = new THREE.Group();
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.6 });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.03, 0.30), deckMat);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.012, 0.26), new THREE.MeshStandardMaterial({ color: 0xe10600, roughness: 0.5 }));
+  top.position.y = 0.021;
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.008, 0.28), new THREE.MeshStandardMaterial({ color: 0xf5f5f7, roughness: 0.4 }));
+  base.position.y = -0.019;
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.28), deckMat);
+  nose.position.set(0.88, 0.05, 0); nose.rotation.z = 0.42;
+  const bindMat = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.7 });
+  const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 0.22), bindMat);
+  b1.position.set(-0.35, 0.07, 0);
+  const b2 = b1.clone(); b2.position.x = 0.35;
+  [deck, top, base, nose, b1, b2].forEach((m) => { m.castShadow = true; board.add(m); });
+  board.rotation.order = "YXZ";
+  scene.add(board);
+  // Flight-path trail, precomputed from the sensor profile, revealed as the board flies.
+  const trailPts = [];
+  for (let t = 0; t <= SENSOR_DEMO.duration + 1e-9; t += 0.05) {
+    const p = sensorTrackAt(t);
+    trailPts.push(new THREE.Vector3(p.x, p.y + 0.08, p.z));
+  }
+  const trailGeo = new THREE.BufferGeometry().setFromPoints(trailPts);
+  trailGeo.setDrawRange(0, 0);
+  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xe10600 }));
+  scene.add(trail);
+  const resize = () => {
+    const w = vp.clientWidth, h = vp.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(vp);
+  resize();
+  Object.assign(sensorDemo, { scene, camera, renderer, board, trail, trailCount: trailPts.length, sun });
+  return true;
+}
+
+function sensorLoop() {
+  if ($("tab-sensor").hidden) { sensorDemo.looping = false; return; }
+  sensorDemo.looping = true;
+  const v = $("demoVideo");
+  const t = Number.isFinite(v.currentTime) ? v.currentTime : 0;
+  sensorUpdate(t);
+  requestAnimationFrame(sensorLoop);
+}
+
+function sensorUpdate(t) {
+  const s = sensorStateAt(t);
+  const p = sensorTrackAt(t);
+  const v = $("demoVideo");
+  if (sensorDemo.threeOK && sensorDemo.board) {
+    const b = sensorDemo.board;
+    b.position.set(p.x, p.y + 0.05, p.z);
+    b.rotation.y = -THREE.MathUtils.degToRad(s.yaw);
+    b.rotation.x = THREE.MathUtils.degToRad(s.roll);
+    b.rotation.z = THREE.MathUtils.degToRad(s.pitch);
+    const n = Math.min(sensorDemo.trailCount, Math.floor(t / 0.05) + 1);
+    sensorDemo.trail.geometry.setDrawRange(0, n);
+    // Sun follows the board so shadows stay crisp; camera per mode.
+    sensorDemo.sun.position.set(p.x - 20, p.y + 30, 25);
+    sensorDemo.sun.target.position.set(p.x, p.y, 0);
+    sensorDemo.sun.target.updateMatrixWorld();
+    const cam = sensorDemo.camera;
+    if (sensorDemo.camMode === "orbit") {
+      sensorDemo.orbitA += 0.004;
+      const a = sensorDemo.orbitA;
+      cam.position.lerp(new THREE.Vector3(p.x + 9 * Math.cos(a), p.y + 3.5, 9 * Math.sin(a)), 0.08);
+      cam.lookAt(p.x, p.y + 0.5, 0);
+    } else if (sensorDemo.camMode === "top") {
+      cam.position.lerp(new THREE.Vector3(p.x, p.y + 16, 0.01), 0.12);
+      cam.lookAt(p.x, p.y, 0);
+    } else {
+      cam.position.lerp(new THREE.Vector3(p.x - 6.5, p.y + 3.2, 6.5), 0.08);
+      cam.lookAt(p.x, p.y + 0.5, 0);
+    }
+    sensorDemo.renderer.render(sensorDemo.scene, cam);
+  }
+  // Telemetry (every frame is cheap text).
+  $("sensYaw").textContent = Math.round(s.yaw) + "°";
+  $("sensRate").textContent = Math.round(s.yawRate) + "°/s";
+  $("sensAlt").textContent = s.altitude.toFixed(1) + "m";
+  $("sensVert").textContent = (s.vertSpeed >= 0 ? "+" : "") + s.vertSpeed.toFixed(1) + "m/s";
+  $("sensPitch").textContent = Math.round(s.pitch) + "°";
+  $("sensRoll").textContent = Math.round(s.roll) + "°";
+  $("sensAir").textContent = (s.airborne ? (t - SENSOR_DEMO.takeoff) : (t >= SENSOR_DEMO.landing ? SENSOR_DEMO.landing - SENSOR_DEMO.takeoff : 0)).toFixed(2) + "s";
+  $("sensPhase").textContent = s.phase;
+  const scrub = $("demoScrub");
+  if (document.activeElement !== scrub) scrub.value = String(t);
+  $("demoTime").textContent = t.toFixed(2) + "s / " + SENSOR_DEMO.duration.toFixed(2) + "s";
+  // Charts at ~10 Hz; summary fills in as the trick runs.
+  const now = performance.now();
+  if (now - sensorDemo.lastChart > 100) {
+    sensorDemo.lastChart = now;
+    drawSensorChart($("sensYawChart"), sensorDemo.yawSamples, t, 180, "#ff2a1f");
+    drawSensorChart($("sensRateChart"), sensorDemo.rateSamples, t, 120, "#f59e0b");
+  }
+  const badge = $("sensVerdict"), detail = $("sensDetail");
+  if (t >= SENSOR_DEMO.landing) {
+    const sum = sensorSummary();
+    badge.className = "call LOCKED";
+    badge.textContent = "LOCKED · SENSOR";
+    detail.innerHTML = "<b>" + sum.trick + " · " + sum.total_degrees + "°</b> · airtime " + sum.airtime.toFixed(2) + "s · peak spin rate " + Math.round(sum.peak_rate) + "°/s · max height " + sum.max_alt.toFixed(1) + "m · landing clean. Sensor-confirmed — identical on every run, because the gyro measures the spin instead of judging it.";
+  } else if (s.airborne) {
+    badge.className = "call UNVERIFIED";
+    badge.textContent = "RUNNING";
+    detail.innerHTML = "Airborne — yaw <b>" + Math.round(s.yaw) + "° of 180°</b>, " + (t - SENSOR_DEMO.takeoff).toFixed(2) + "s of air.";
+  } else {
+    badge.className = "call UNVERIFIED";
+    badge.textContent = "READY";
+    detail.innerHTML = "Approach — board on the snow, sensor streaming at 100&nbsp;Hz. Press play.";
+  }
+  void v;
+}
+
+function drawSensorChart(canvas, samples, t, maxV, color) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#0d0d0f"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#26262b"; ctx.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    const y = (H * i) / 4;
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke();
+  }
+  const xOf = (tt) => (tt / SENSOR_DEMO.duration) * W;
+  const yOf = (vv) => H - 8 - (vv / maxV) * (H - 16);
+  ctx.strokeStyle = "#f59e0b"; ctx.setLineDash([4, 4]);
+  [SENSOR_DEMO.takeoff, SENSOR_DEMO.landing].forEach((tt) => {
+    ctx.beginPath(); ctx.moveTo(xOf(tt), 0); ctx.lineTo(xOf(tt), H); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+  samples.forEach((pt, i) => {
+    const x = xOf(pt.t), y = yOf(pt.v);
+    if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+  ctx.strokeStyle = "#ff2a1f"; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(xOf(t), 0); ctx.lineTo(xOf(t), H); ctx.stroke();
+  ctx.fillStyle = "#8a8a94"; ctx.font = "12px sans-serif";
+  ctx.fillText(maxV + (canvas.id === "sensYawChart" ? "°" : "°/s"), 6, 14);
 }
 </script>
 <script>
