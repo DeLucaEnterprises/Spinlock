@@ -118,12 +118,27 @@
   /* ---------- Sensor demo ---------- */
   .demo-badge{display:inline-block;padding:5px 10px;font-weight:900;letter-spacing:.12em;font-size:12px;
     background:var(--amber);color:#241a05;text-transform:uppercase;vertical-align:middle;margin-left:8px}
-  .sensor-viewport{position:relative;height:460px;background:#000;border:1px solid var(--line);overflow:hidden}
+  .sensor-viewport{position:relative;height:460px;background:#05070d;border:1px solid var(--line);overflow:hidden}
   @media (max-width:760px){.sensor-viewport{height:340px}}
   .sensor-viewport canvas{width:100%;height:100%;display:block}
   .sensor-viewport .fallback{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
     color:var(--steel);font-size:14px;line-height:1.6;padding:24px;text-align:center}
-  .video-inset{position:absolute;right:10px;bottom:10px;width:230px;border:2px solid var(--red);background:#000}
+  .video-inset{position:absolute;right:10px;bottom:10px;width:230px;border:2px solid var(--red);background:#000;z-index:4}
+  .scanlines{position:absolute;inset:0;z-index:1;pointer-events:none;
+    background:repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0 1px, transparent 1px 3px)}
+  .hud{position:absolute;z-index:3;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    color:#7dd3fc;font-size:11px;letter-spacing:.14em;text-transform:uppercase;pointer-events:none}
+  .hud-tl{top:10px;left:12px}
+  .hud-tr{top:10px;right:12px;text-align:right;color:#f87171}
+  .hud-bl{bottom:10px;left:12px;font-size:13px;color:#e2e8f0;text-transform:none;letter-spacing:.05em}
+  .hud .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#22c55e;margin-right:6px;animation:hudblink 1.2s infinite}
+  @keyframes hudblink{50%{opacity:.25}}
+  .hud-corner{position:absolute;width:22px;height:22px;border:2px solid rgba(34,211,238,.7);z-index:2;pointer-events:none}
+  .hud-corner.tl{top:8px;left:8px;border-right:0;border-bottom:0}
+  .hud-corner.tr{top:8px;right:8px;border-left:0;border-bottom:0}
+  .hud-corner.bl{bottom:8px;left:8px;border-right:0;border-top:0}
+  .hud-corner.br{bottom:8px;right:8px;border-left:0;border-top:0}
+  .sensor-stats .stat .v{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
   .video-inset video{width:100%;max-height:none;border:0;display:block}
   .video-inset .cap{position:absolute;top:0;left:0;background:var(--red);color:#fff;font-weight:900;font-size:11px;
     letter-spacing:.12em;padding:4px 8px;text-transform:uppercase}
@@ -294,6 +309,12 @@
 
       <div class="sensor-viewport" id="sensorViewport">
         <div class="fallback" id="sensorFallback">Loading 3D scene…</div>
+        <div class="scanlines"></div>
+        <span class="hud-corner tl"></span><span class="hud-corner tr"></span>
+        <span class="hud-corner bl"></span><span class="hud-corner br"></span>
+        <div class="hud hud-tl"><span class="dot"></span>Sensor link · live</div>
+        <div class="hud hud-tr">Demo · simulated stream</div>
+        <div class="hud hud-bl" id="sensHud">YAW 0° · ALT 0.0m · 0°/s</div>
         <div class="video-inset" id="demoVideoWrap" hidden>
           <span class="cap">Reference clip</span>
           <video id="demoVideo" muted playsinline preload="metadata" data-src="/demo-180.mp4"></video>
@@ -396,7 +417,7 @@
 
   <footer>
     <b>How SPINLOCK measures.</b> Frames are extracted in your browser. Takeoff/landing come from judging board-to-snow contact frame by frame — that works on follow-cam footage, where board height in the frame cannot, because the camera tilts with the rider. SAM 3.1 (Meta) segments the snowboard in each window frame to confirm the board lock, and segments the rider to crop in tight: facing is judged on enlarged rider crops, not on tiny full frames. Rotation comes from the rider's facing two ways: Muse Spark 1.3 (Meta) estimates the facing (yaw) in each crop, unwrapped and fit to a steady spin curve for the rotation curve and spin rates; and a separate facing call judges coarse facing (front / right / back / left) on the same crops as separate images, turned into a rotation total in code — and a second facing read on offset frames must agree on that total before it locks, because the landing facing is the fragile judgement. The facing progression is the total: when it shows a completed turn — all four facings visited in order — the total follows the completed-cycle rule, because spins land in multiples of 180°. The per-frame yaw curve is a fragile corroborator (on one real 180 it read 485° while the facing progression said 180°), so its rates and curve are scaled to the facing total, and the run notes always show the facing progression and the fit value. When the facing cannot confirm a total and the yaw steps collapse late in the window — the model losing the facing once the rider's back is presented on a fast spin — the total falls back to the peak spin rate times the airtime (a rate rescue, Nov 20: a real frontside 540 read 326° by the fit while its peak rate of 287°/s over 1.84s of air implies 528°); a rate-rescued total caps at CLOSE, never LOCKED. <b>LOCKED</b> means the facing progression and the curve fit confirm the same trick (within 120°, same direction, confident), or the completed-cycle rule fired with the fit in the same ballpark, with both facing reads agreeing. <b>CLOSE</b> means the facing total stands but the fit disagrees beyond 120° (up to a full turn), or the fit sits halfway between two totals so the cycle count is ambiguous. <b>DISPUTED</b> means opposite directions, disagreement over a full turn, or the two facing reads disagree. <b>UNVERIFIED</b> means the facing progression could not confirm a trick — including when both totals are 0°. No rotation, takeoff, or landing value is ever invented or filled in.
-    <br><b>Limits, honestly.</b> One camera gives a 2D view — a board seen edge-on or hidden by spray can be missed or misread, which is why board-found rate and the Spark check are always shown. Direct video links need CORS permission from their host. Platform watch pages (YouTube, Vimeo, social) cannot be frame-sampled in a browser. Built for the Cloudflare × U.S. Ski &amp; Snowboard Challenge 1 (Snowboard Rotation Analysis). A <b>Sensor demo</b> tab shows how the same analysis would work with a board-mounted IMU: a simulated sensor stream (analytic profile from the reference clip's known frontside 180) drives a 3D recreation of the board on a virtual slope, in sync with the clip — clearly badged DEMO, no real sensor connected, and it runs without the models. Meta API key stays server-side as a Worker secret and is never in the browser, the repo, or logs. SPINLOCK build v3.7.
+    <br><b>Limits, honestly.</b> One camera gives a 2D view — a board seen edge-on or hidden by spray can be missed or misread, which is why board-found rate and the Spark check are always shown. Direct video links need CORS permission from their host. Platform watch pages (YouTube, Vimeo, social) cannot be frame-sampled in a browser. Built for the Cloudflare × U.S. Ski &amp; Snowboard Challenge 1 (Snowboard Rotation Analysis). A <b>Sensor demo</b> tab shows how the same analysis would work with a board-mounted IMU: a simulated sensor stream (analytic profile from the reference clip's known frontside 180) drives a 3D recreation of the board on a virtual slope, in sync with the clip — clearly badged DEMO, no real sensor connected, and it runs without the models. The 3D view is styled as a dark tech HUD — wireframe terrain, glowing pylons and gates, a neon-edged board, a pulsing lock ring and a live readout — not a mountain scene. Meta API key stays server-side as a Worker secret and is never in the browser, the repo, or logs. SPINLOCK build v3.7.1.
   </footer>
 </div>
 <script>
@@ -1250,6 +1271,7 @@ function sensorInit3D() {
   const vp = $("sensorViewport");
   if (typeof THREE === "undefined") {
     $("sensorFallback").textContent = "3D scene could not load — three.js failed to load from its CDN. The reference video, telemetry and charts below still work; check the connection and reopen this tab.";
+    $("sensorViewport").querySelectorAll(".hud,.hud-corner,.scanlines").forEach((el) => { el.style.display = "none"; });
     return false;
   }
   const fb = $("sensorFallback");
@@ -1262,13 +1284,13 @@ function sensorInit3D() {
   renderer.domElement.style.inset = "0";
   vp.prepend(renderer.domElement);
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x8ab6e6);
-  scene.fog = new THREE.Fog(0x8ab6e6, 70, 160);
+  scene.background = new THREE.Color(0x05070d);
+  scene.fog = new THREE.Fog(0x05070d, 60, 150);
   const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 400);
   camera.position.set(-9, 4, 10);
   camera.lookAt(0, 1, 0);
-  scene.add(new THREE.HemisphereLight(0xdfefff, 0xe8e2d5, 0.95));
-  const sun = new THREE.DirectionalLight(0xfff2d9, 1.7);
+  scene.add(new THREE.HemisphereLight(0x2a3f5f, 0x05070d, 0.7));
+  const sun = new THREE.DirectionalLight(0xdfefff, 1.1);
   sun.position.set(-20, 30, 25);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -1276,56 +1298,92 @@ function sensorInit3D() {
   sun.shadow.camera.top = 30; sun.shadow.camera.bottom = -30;
   sun.shadow.camera.far = 140;
   scene.add(sun); scene.add(sun.target);
+  // Cyan glow that rides with the board — the tech light source.
+  const glow = new THREE.PointLight(0x22d3ee, 15, 18, 1.8);
+  scene.add(glow);
   // Terrain ribbon following sensorGroundY exactly — approach, kicker, downhill.
-  const xs = [-45, -20, -10, -5, -2.5, 0, 2, 5, 10, 15, 20, 30, 40, 50, 65];
+  // Fine grid so the wireframe overlay reads as a digital twin.
+  const xs = [-45, -40, -35, -30, -25, -20, -15, -10, -5, -2.5, 0, 2, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65];
+  const zs = [-30, -24, -18, -12, -6, 0, 6, 12, 18, 24, 30];
   const pos = [], idx = [];
-  xs.forEach((x) => { const y = sensorGroundY(x); pos.push(x, y, -30, x, y, 30); });
+  xs.forEach((x) => {
+    const y = sensorGroundY(x);
+    zs.forEach((z) => pos.push(x, y, z));
+  });
+  const ncol = zs.length;
   for (let i = 0; i < xs.length - 1; i++) {
-    const a = i * 2, b = a + 1, c = a + 2, d = a + 3;
-    idx.push(a, b, c, b, d, c);
+    for (let j = 0; j < ncol - 1; j++) {
+      const a = i * ncol + j, b = a + 1, c = a + ncol, d = c + 1;
+      idx.push(a, b, c, b, d, c);
+    }
   }
   const terrain = new THREE.BufferGeometry();
   terrain.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   terrain.setIndex(idx);
   terrain.computeVertexNormals();
-  const snow = new THREE.Mesh(terrain, new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.95 }));
+  const snow = new THREE.Mesh(terrain, new THREE.MeshStandardMaterial({ color: 0x0b1220, roughness: 0.9, metalness: 0.1 }));
   snow.receiveShadow = true;
   scene.add(snow);
-  // Pines and course poles, placed on the terrain.
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2f, roughness: 1 });
-  const pineMat = new THREE.MeshStandardMaterial({ color: 0x1e5c2e, roughness: 0.9 });
-  const treeSpots = [[-30, -14], [-22, 12], [-14, -18], [-8, 16], [6, -13], [12, 15], [18, -17], [26, 12], [34, -14], [42, 16], [50, -12], [58, 14], [-35, 18], [-38, -10], [22, 20], [30, -22]];
-  treeSpots.forEach(([x, z], i) => {
-    const s = 0.8 + (i % 3) * 0.25, gy = sensorGroundY(x);
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * s, 0.22 * s, 1.2 * s, 6), trunkMat);
-    trunk.position.set(x, gy + 0.6 * s, z); trunk.castShadow = true;
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.4 * s, 4.5 * s, 8), pineMat);
-    cone.position.set(x, gy + 1.2 * s + 2.25 * s, z); cone.castShadow = true;
-    scene.add(trunk, cone);
+  // Glowing wireframe grid over the terrain — the digital-twin look.
+  const grid = new THREE.Mesh(terrain, new THREE.MeshBasicMaterial({ color: 0x22d3ee, wireframe: true, transparent: true, opacity: 0.22 }));
+  grid.position.y = 0.02;
+  scene.add(grid);
+  // Glowing sensor pylons along the track — the tech markers replace the pine trees.
+  const pylonMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.4, metalness: 0.6 });
+  const tipMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x22d3ee, emissiveIntensity: 2.2 });
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.5, side: THREE.DoubleSide });
+  const pylonSpots = [[-30, -14], [-22, 12], [-14, -18], [-8, 16], [6, -13], [12, 15], [18, -17], [26, 12], [34, -14], [42, 16], [50, -12], [58, 14]];
+  pylonSpots.forEach(([x, z]) => {
+    const gy = sensorGroundY(x);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.12, 3.2, 8), pylonMat);
+    pole.position.set(x, gy + 1.6, z); pole.castShadow = true;
+    const tip = new THREE.Mesh(new THREE.SphereGeometry(0.22, 12, 12), tipMat);
+    tip.position.set(x, gy + 3.3, z);
+    const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.62, 24), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(x, gy + 0.03, z);
+    scene.add(pole, tip, ring);
+  });
+  // Start gate (x = -8) and landing gate (x = 28): two pylons + a beam.
+  [[-8, 0xe10600], [28, 0x22d3ee]].forEach(([gx, col]) => {
+    const beamMat = new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.6 });
+    [-4.5, 4.5].forEach((z) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 4.4, 8), pylonMat);
+      post.position.set(gx, sensorGroundY(gx) + 2.2, z); post.castShadow = true;
+      scene.add(post);
+    });
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 9), beamMat);
+    beam.position.set(gx, sensorGroundY(gx) + 4.4, 0);
+    scene.add(beam);
   });
   const poleCols = [0xe10600, 0x2563eb];
   [[-6, -4], [-6, 4], [10, -5], [10, 5], [22, -5], [22, 5]].forEach(([x, z], i) => {
     const pole = new THREE.Mesh(
       new THREE.CylinderGeometry(0.07, 0.07, 2.4, 8),
-      new THREE.MeshStandardMaterial({ color: poleCols[i % 2], roughness: 0.6 }));
+      new THREE.MeshStandardMaterial({ color: poleCols[i % 2], emissive: poleCols[i % 2], emissiveIntensity: 1.2, roughness: 0.6 }));
     pole.position.set(x, sensorGroundY(x) + 1.2, z); pole.castShadow = true;
     scene.add(pole);
   });
-  // The snowboard: deck, red top sheet, white base, upturned nose, two bindings.
+  // The snowboard: dark deck, glowing red top sheet, white base, upturned nose, two bindings.
   const board = new THREE.Group();
   const deckMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.6 });
   const deck = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.03, 0.30), deckMat);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.012, 0.26), new THREE.MeshStandardMaterial({ color: 0xe10600, roughness: 0.5 }));
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.012, 0.26), new THREE.MeshStandardMaterial({ color: 0xe10600, emissive: 0xe10600, emissiveIntensity: 0.7, roughness: 0.5 }));
   top.position.y = 0.021;
   const base = new THREE.Mesh(new THREE.BoxGeometry(1.58, 0.008, 0.28), new THREE.MeshStandardMaterial({ color: 0xf5f5f7, roughness: 0.4 }));
   base.position.y = -0.019;
   const nose = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.02, 0.28), deckMat);
   nose.position.set(0.88, 0.05, 0); nose.rotation.z = 0.42;
-  const bindMat = new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.7 });
+  const bindMat = new THREE.MeshStandardMaterial({ color: 0x3f3f46, emissive: 0x22d3ee, emissiveIntensity: 0.35, roughness: 0.7 });
   const b1 = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.10, 0.22), bindMat);
   b1.position.set(-0.35, 0.07, 0);
   const b2 = b1.clone(); b2.position.x = 0.35;
   [deck, top, base, nose, b1, b2].forEach((m) => { m.castShadow = true; board.add(m); });
+  // Glowing cyan outline around the deck — the board reads on a dark scene.
+  const edges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(new THREE.BoxGeometry(1.6, 0.03, 0.30)),
+    new THREE.LineBasicMaterial({ color: 0x22d3ee }));
+  board.add(edges);
   board.rotation.order = "YXZ";
   scene.add(board);
   // Flight-path trail, precomputed from the sensor profile, revealed as the board flies.
@@ -1336,8 +1394,14 @@ function sensorInit3D() {
   }
   const trailGeo = new THREE.BufferGeometry().setFromPoints(trailPts);
   trailGeo.setDrawRange(0, 0);
-  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0xe10600 }));
+  const trail = new THREE.Line(trailGeo, new THREE.LineBasicMaterial({ color: 0x22d3ee }));
   scene.add(trail);
+  // Pulsing ground ring that tracks the board — the sensor lock marker.
+  const lockRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.9, 1.05, 40),
+    new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
+  lockRing.rotation.x = -Math.PI / 2;
+  scene.add(lockRing);
   const resize = () => {
     const w = vp.clientWidth, h = vp.clientHeight;
     if (!w || !h) return;
@@ -1347,7 +1411,7 @@ function sensorInit3D() {
   };
   new ResizeObserver(resize).observe(vp);
   resize();
-  Object.assign(sensorDemo, { scene, camera, renderer, board, trail, trailCount: trailPts.length, sun });
+  Object.assign(sensorDemo, { scene, camera, renderer, board, trail, trailCount: trailPts.length, sun, glow, lockRing });
   return true;
 }
 
@@ -1376,6 +1440,12 @@ function sensorUpdate(t) {
     sensorDemo.sun.position.set(p.x - 20, p.y + 30, 25);
     sensorDemo.sun.target.position.set(p.x, p.y, 0);
     sensorDemo.sun.target.updateMatrixWorld();
+    // Lock ring tracks the board on the ground and pulses; the glow rides with it.
+    sensorDemo.lockRing.position.set(p.x, sensorGroundY(p.x) + 0.04, 0);
+    const pulse = 1 + 0.12 * Math.sin(performance.now() / 240);
+    sensorDemo.lockRing.scale.set(pulse, pulse, 1);
+    sensorDemo.lockRing.material.opacity = 0.45 + 0.25 * Math.sin(performance.now() / 240);
+    sensorDemo.glow.position.set(p.x, p.y + 1.2, 0);
     const cam = sensorDemo.camera;
     if (sensorDemo.camMode === "orbit") {
       sensorDemo.orbitA += 0.004;
@@ -1400,6 +1470,7 @@ function sensorUpdate(t) {
   $("sensRoll").textContent = Math.round(s.roll) + "°";
   $("sensAir").textContent = (s.airborne ? (t - SENSOR_DEMO.takeoff) : (t >= SENSOR_DEMO.landing ? SENSOR_DEMO.landing - SENSOR_DEMO.takeoff : 0)).toFixed(2) + "s";
   $("sensPhase").textContent = s.phase;
+  $("sensHud").textContent = "YAW " + Math.round(s.yaw) + "° · ALT " + s.altitude.toFixed(1) + "m · " + Math.round(s.yawRate) + "°/s";
   const scrub = $("demoScrub");
   if (document.activeElement !== scrub) scrub.value = String(t);
   $("demoTime").textContent = t.toFixed(2) + "s / " + SENSOR_DEMO.duration.toFixed(2) + "s";
