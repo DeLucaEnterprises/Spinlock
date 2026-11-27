@@ -309,6 +309,53 @@ async function handlePose(request, env) {
   }
 }
 
+/* ---------------- Byte-range support for the Sensor demo clip ----------------
+   Workers Static Assets answers Range requests with the whole file (200),
+   so a <video> seek fails and the browser resets currentTime to 0 — that is
+   why the Sensor demo's scrub slider reset the demo instead of seeking.
+   When a Range header arrives for /demo-180.mp4, fetch the full asset
+   (without the header), slice it here and answer 206 with Content-Range.
+   Normal (non-range) requests fall through to ASSETS untouched. */
+export function parseRangeHeader(range, total) {
+  if (typeof range !== "string") return null;
+  const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  if (!m || (m[1] === "" && m[2] === "")) return null;
+  let start, end;
+  if (m[1] === "") {
+    // Suffix range: last N bytes.
+    const n = parseInt(m[2], 10);
+    if (!Number.isFinite(n) || n <= 0) return null;
+    start = Math.max(0, total - n);
+    end = total - 1;
+  } else {
+    start = parseInt(m[1], 10);
+    end = m[2] ? parseInt(m[2], 10) : total - 1;
+  }
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return null;
+  if (start >= total || start > end) return null;
+  if (end >= total) end = total - 1;
+  return { start, end };
+}
+
+async function serveDemoClipRange(request, env) {
+  const assetRes = await env.ASSETS.fetch(new Request(request.url));
+  if (!assetRes.ok) return assetRes;
+  const buf = await assetRes.arrayBuffer();
+  const total = buf.byteLength;
+  const range = parseRangeHeader(request.headers.get("range"), total);
+  if (!range) {
+    return new Response("Range Not Satisfiable", {
+      status: 416,
+      headers: { "Content-Range": `bytes */${total}`, "Accept-Ranges": "bytes" },
+    });
+  }
+  const headers = new Headers(assetRes.headers);
+  headers.set("Accept-Ranges", "bytes");
+  headers.set("Content-Range", `bytes ${range.start}-${range.end}/${total}`);
+  headers.set("Content-Length", String(range.end - range.start + 1));
+  return new Response(buf.slice(range.start, range.end + 1), { status: 206, headers });
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -325,6 +372,12 @@ export default {
       if (path === "/api/verify" && request.method === "POST") return handleVerify(request, env);
       if (path.startsWith("/api/")) {
         return json({ ok: false, error: `Unknown API route: ${path}` }, 404);
+      }
+      // Byte-range requests for the Sensor demo clip get a manual 206 —
+      // ASSETS ignores Range and answers 200 + the whole file, which makes
+      // <video> seeks fail and reset currentTime to 0 (broken scrub slider).
+      if (path === "/demo-180.mp4" && request.method === "GET" && request.headers.has("range")) {
+        return serveDemoClipRange(request, env);
       }
       // Everything else: static frontend.
       if (env.ASSETS && typeof env.ASSETS.fetch === "function") {

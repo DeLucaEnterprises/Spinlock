@@ -173,11 +173,13 @@ Report the two numbers that matter: **board-found rate on a real clip**, and **w
 - **Live mode is near-real-time, not zero-latency.** SAM re-locks about once a second; Spark verifies after touchdown (1–3s). That delay is the broadcast replay moment, not a defect.
 - **Runs live in the browser.** The run sheet uses local storage in this standalone version. Clearing browser data clears runs. Shared/venue history needs the R2/Durable Objects step below.
 
-## Sensor demo (v3.7)
+## Sensor demo (v3.7, restyled v3.7.1, scrub fixed v3.7.2)
 
 A fourth tab, **Sensor demo**, shows how SPINLOCK would work with a sensor on the board instead of a camera — the way a real product would ship it. A board-mounted IMU (gyro + accelerometer + barometer) streams at 100 Hz; the rotation comes straight from the gyro, so the same trick gives the same answer every time. The tab re-creates the board in a 3D virtual slope (three.js), in sync with the reference clip, with live telemetry (yaw, yaw rate, pitch, roll, altitude, vertical speed), yaw and yaw-rate charts, and a sensor result panel.
 
 **It is a demo, clearly badged as one.** No real sensor is connected: the sensor stream is an analytic profile simulated from the reference clip's known trick (frontside 180, takeoff 1.45s, landing 4.84s, airtime 3.39s, peak spin rate 106°/s, max height 2.2m), so it is identical on every run — that is the point. The bundled reference clip (`public/demo-180.mp4`, the H.264 copy of the 180 test clip) plays in the corner of the 3D view and is the master clock: scrubbing it scrubs the board, the readouts and both charts together. The demo runs without the models — no API calls — and the 3D scene is the only external dependency (three.js 0.160.0 from the jsDelivr CDN; if it fails to load, the video, telemetry and charts still work and the viewport says so). The 3D view is styled as a dark tech HUD, not a mountain scene: wireframe terrain, glowing sensor pylons and start/landing gates, a neon-edged board with a pulsing lock ring, and a live monospace readout.
+
+**v3.7.2 scrub fix:** the first live test found the scrub slider resetting the demo to t=0 instead of seeking. Root cause was server-side, not the slider: Workers Static Assets answers Range requests with the whole file (200), so a `<video>` seek fails and the browser resets `currentTime` to 0. The Worker now answers Range requests for `/demo-180.mp4` itself with a 206 + `Content-Range` slice (`parseRangeHeader` in `src/worker/index.js`; non-range requests still fall through to ASSETS untouched), and the scrub handler jumps the board/telemetry/charts to the scrubbed time immediately while the video seek lands. The demo clock is also clamped to the 7.25s duration (it briefly read 7.27s at the end of a play).
 
 ---
 
