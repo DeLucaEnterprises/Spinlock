@@ -181,6 +181,8 @@ A fourth tab, **Sensor demo**, shows how SPINLOCK would work with a sensor on th
 
 **v3.7.2 scrub fix:** the first live test found the scrub slider resetting the demo to t=0 instead of seeking. Root cause was server-side, not the slider: Workers Static Assets answers Range requests with the whole file (200), so a `<video>` seek fails and the browser resets `currentTime` to 0. The Worker now answers Range requests for `/demo-180.mp4` itself with a 206 + `Content-Range` slice (`parseRangeHeader` in `src/worker/index.js`; non-range requests still fall through to ASSETS untouched), and the scrub handler jumps the board/telemetry/charts to the scrubbed time immediately while the video seek lands. The demo clock is also clamped to the 7.25s duration (it briefly read 7.27s at the end of a play).
 
+**v3.7.3 — the v3.7.2 fix shipped but never ran:** the live retest still reset the demo to 0, and a Range request to a fresh (uncached) URL still came back 200. The range code was in the Worker, but asset requests never reach the Worker: by default Cloudflare serves matching static assets before the Worker runs. The fix is `run_worker_first = true` in `wrangler.toml`, so every request — including `/demo-180.mp4` — goes through the Worker first and the range branch actually fires. The scrub handler is also attached to `change` as well as `input`, and the render loop shows the scrub target while a seek is in flight instead of flashing back to the old time.
+
 ---
 
 ## What this version deliberately leaves out

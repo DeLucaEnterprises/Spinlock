@@ -7,6 +7,13 @@ compatibility_date = "2025-04-01"
 [assets]
 directory = "./public"
 binding = "ASSETS"
+# run_worker_first MUST stay true: the Worker answers byte-range requests for
+# /demo-180.mp4 with a 206 slice (see serveDemoClipRange in src/worker/index.js).
+# Without it, asset requests never reach the Worker — the asset store answers
+# Range with the whole file (200), <video> seeks fail, and the Sensor demo's
+# scrub slider resets the demo to 0 instead of seeking. That is what v3.7.2
+# missed: the range code shipped but never ran.
+run_worker_first = true
 
 # Meta Model API key is NEVER in this file or in the repo.
 # Set it as a Worker secret:
