@@ -182,6 +182,7 @@
     <button class="tab" role="tab" id="tabBtnLive" aria-selected="false" data-tab="live" type="button">Live camera</button>
     <button class="tab" role="tab" id="tabBtnSensor" aria-selected="false" data-tab="sensor" type="button">Sensor demo</button>
     <button class="tab" role="tab" id="tabBtnRuns" aria-selected="false" data-tab="runs" type="button">Run sheet</button>
+    <button class="tab" role="tab" id="tabBtnAbout" aria-selected="false" data-tab="about" type="button">About</button>
   </nav>
 
   <!-- ============ CLIP ============ -->
@@ -200,6 +201,11 @@
         <button id="useLinkBtn" class="btn btn-ghost" type="button">Use this link</button>
         <button id="clearSourceBtn" class="btn btn-ghost" type="button">Clear source</button>
       </div>
+      <p class="hint" style="margin-top:12px">…or try it with no upload at all:</p>
+      <div class="row" style="margin-top:6px">
+        <button id="demoClipBtn" class="btn btn-ghost" type="button">Try the demo clip — frontside 180</button>
+      </div>
+      <p class="hint">The same 180 clip the Sensor demo uses — a rider in a black jacket and yellow pants, big slow air, takeoff ~1.45s, landing ~4.84s. Known trick: frontside 180. Loads straight from this site, so there is nothing to upload and no link to paste — tap it, then <b>Find the trick &amp; analyze</b>.</p>
 
       <div class="video-wrap">
         <video id="clipVideo" controls muted playsinline preload="auto" crossorigin="anonymous"></video>
@@ -415,9 +421,29 @@
     <div id="resultNote" class="note"></div>
   </section>
 
+  <!-- ============ ABOUT ============ -->
+  <section id="tab-about" role="tabpanel" aria-labelledby="tabBtnAbout" hidden>
+    <div class="panel">
+      <h2>About <em>SPINLOCK</em></h2>
+      <p class="hint"><b>Lock onto every degree of airtime.</b> SPINLOCK is a snowboard rotation analysis tool for coaches and athletes: give it a clip of a jump and it finds the trick itself — takeoff, airtime, landing — measures the rotation, and verifies the call, instead of asking anyone to scrub through frames by hand.</p>
+
+      <p class="hint"><b>The project.</b> Built for the Cloudflare × U.S. Ski &amp; Snowboard Challenge 1: Snowboard Rotation Analysis — build a video-analysis tool that tracks a snowboarder's rotation during aerial tricks, identifies takeoff and landing, estimates rotation angles and speed, and visualizes the movement for coaches and athletes, deployed on Cloudflare. SPINLOCK is a standalone Cloudflare Worker (API + static frontend, no other backend). The Meta API key lives only as a Worker secret — never in the browser, the repo, or logs.</p>
+
+      <p class="hint"><b>How it measures.</b> Frames are extracted in the browser. Airtime is found by judging board-to-snow contact frame by frame, which works on follow-cam footage where frame height cannot. Meta's SAM 3.1 segments the snowboard in each frame to confirm the board lock, and segments the rider so each frame is cropped in tight — facing is judged on enlarged rider crops, not tiny full frames. Muse Spark 1.3 estimates the rider's facing (yaw) in each crop; the estimates unwrap into a rotation curve for total rotation, airtime, and spin rates. A separate Spark call judges coarse facing (front / right / back / left) on the same crops, and that facing progression — turned into a total in code — is the headline number, with a second facing read on offset frames that must agree before a result locks. When a fast spin hides the rider's facing mid-air, the peak spin rate × airtime rescues the total, capped at CLOSE and never locked. Every result carries a verdict: LOCKED, CLOSE, DISPUTED, or UNVERIFIED — the trick is never guessed, and no rotation, takeoff, or landing value is ever invented.</p>
+
+      <p class="hint"><b>What is in the app.</b> <b>Clip analysis</b> — upload a clip, paste a direct video-file link, or try the built-in demo clip (a frontside 180, the same clip the Sensor demo uses). <b>Live camera</b> — point a camera at the jump; SAM re-locks the board about once a second, with auto takeoff/landing detection and a verification call after touchdown. <b>Sensor demo</b> — how the same analysis would work with a board-mounted IMU: a simulated sensor stream drives a 3D recreation of the board on a virtual slope, in sync with the reference clip. Clearly badged DEMO — no real sensor is connected. <b>Run sheet</b> — every run saves in this browser with its measured frames, curve, and verification, and can be reopened, replayed, or deleted.</p>
+
+      <p class="hint"><b>Models.</b> SAM 3.1 for segmentation, Muse Spark 1.3 for per-frame facing and verification, Muse Wonder 1.0 for borderline frames. Nothing is measured from a model built for image generation — measurement comes from segmentation and facing judgement only.</p>
+
+      <p class="hint"><b>Honest limits.</b> One camera gives a 2D view — a board seen edge-on or hidden by spray can be missed or misread, which is why the board-found rate and the Spark check are always shown next to the result. A clean 360 locks; a 180 reads the right number but is hard to lock, because the chest counter-rotates and the camera moves; a fast 540 is measured by the rate rescue, so its total moves a little run to run and caps at CLOSE. Runs take a few minutes — the facing calls are the slow step. Direct video links need CORS permission from their host, and YouTube, Vimeo, and social watch pages cannot be frame-sampled in a browser.</p>
+
+      <p class="hint"><b>Developed by DeLuca Industries — Mark DeLuca.</b></p>
+    </div>
+  </section>
+
   <footer>
     <b>How SPINLOCK measures.</b> Frames are extracted in your browser. Takeoff/landing come from judging board-to-snow contact frame by frame — that works on follow-cam footage, where board height in the frame cannot, because the camera tilts with the rider. SAM 3.1 (Meta) segments the snowboard in each window frame to confirm the board lock, and segments the rider to crop in tight: facing is judged on enlarged rider crops, not on tiny full frames. Rotation comes from the rider's facing two ways: Muse Spark 1.3 (Meta) estimates the facing (yaw) in each crop, unwrapped and fit to a steady spin curve for the rotation curve and spin rates; and a separate facing call judges coarse facing (front / right / back / left) on the same crops as separate images, turned into a rotation total in code — and a second facing read on offset frames must agree on that total before it locks, because the landing facing is the fragile judgement. The facing progression is the total: when it shows a completed turn — all four facings visited in order — the total follows the completed-cycle rule, because spins land in multiples of 180°. The per-frame yaw curve is a fragile corroborator (on one real 180 it read 485° while the facing progression said 180°), so its rates and curve are scaled to the facing total, and the run notes always show the facing progression and the fit value. When the facing cannot confirm a total and the yaw steps collapse late in the window — the model losing the facing once the rider's back is presented on a fast spin — the total falls back to the peak spin rate times the airtime (a rate rescue, Nov 20: a real frontside 540 read 326° by the fit while its peak rate of 287°/s over 1.84s of air implies 528°); a rate-rescued total caps at CLOSE, never LOCKED. <b>LOCKED</b> means the facing progression and the curve fit confirm the same trick (within 120°, same direction, confident), or the completed-cycle rule fired with the fit in the same ballpark, with both facing reads agreeing. <b>CLOSE</b> means the facing total stands but the fit disagrees beyond 120° (up to a full turn), or the fit sits halfway between two totals so the cycle count is ambiguous. <b>DISPUTED</b> means opposite directions, disagreement over a full turn, or the two facing reads disagree. <b>UNVERIFIED</b> means the facing progression could not confirm a trick — including when both totals are 0°. No rotation, takeoff, or landing value is ever invented or filled in.
-    <br><b>Limits, honestly.</b> One camera gives a 2D view — a board seen edge-on or hidden by spray can be missed or misread, which is why board-found rate and the Spark check are always shown. Direct video links need CORS permission from their host. Platform watch pages (YouTube, Vimeo, social) cannot be frame-sampled in a browser. Built for the Cloudflare × U.S. Ski &amp; Snowboard Challenge 1 (Snowboard Rotation Analysis). A <b>Sensor demo</b> tab shows how the same analysis would work with a board-mounted IMU: a simulated sensor stream (analytic profile from the reference clip's known frontside 180) drives a 3D recreation of the board on a virtual slope, in sync with the clip — clearly badged DEMO, no real sensor connected, and it runs without the models. The 3D view is styled as a dark tech HUD — wireframe terrain, glowing pylons and gates, a neon-edged board, a pulsing lock ring and a live readout — not a mountain scene. Meta API key stays server-side as a Worker secret and is never in the browser, the repo, or logs. SPINLOCK build v3.7.3.
+    <br><b>Limits, honestly.</b> One camera gives a 2D view — a board seen edge-on or hidden by spray can be missed or misread, which is why board-found rate and the Spark check are always shown. Direct video links need CORS permission from their host. Platform watch pages (YouTube, Vimeo, social) cannot be frame-sampled in a browser. Built for the Cloudflare × U.S. Ski &amp; Snowboard Challenge 1 (Snowboard Rotation Analysis). A <b>Sensor demo</b> tab shows how the same analysis would work with a board-mounted IMU: a simulated sensor stream (analytic profile from the reference clip's known frontside 180) drives a 3D recreation of the board on a virtual slope, in sync with the clip — clearly badged DEMO, no real sensor connected, and it runs without the models. The 3D view is styled as a dark tech HUD — wireframe terrain, glowing pylons and gates, a neon-edged board, a pulsing lock ring and a live readout — not a mountain scene. Meta API key stays server-side as a Worker secret and is never in the browser, the repo, or logs. Developed by DeLuca Industries — Mark DeLuca. SPINLOCK build v3.8.
   </footer>
 </div>
 <script>
@@ -457,7 +483,7 @@ function hide(el) { el.classList.remove("show"); }
 document.querySelectorAll(".tab").forEach((btn) => {
   btn.addEventListener("click", () => {
     document.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", b === btn ? "true" : "false"));
-    for (const name of ["clip", "live", "sensor", "runs"]) {
+    for (const name of ["clip", "live", "sensor", "runs", "about"]) {
       $("tab-" + name).hidden = btn.dataset.tab !== name;
     }
     if (btn.dataset.tab === "runs") renderRuns();
@@ -1570,6 +1596,10 @@ $("fileInput").addEventListener("change", (e) => {
   if (!f) return;
   setSource(URL.createObjectURL(f), "file", f.name);
 });
+$("demoClipBtn").addEventListener("click", () => {
+  setSource(SENSOR_DEMO.video, "demo", "Demo clip — frontside 180");
+  showClipNote("Demo clip loaded — frontside 180, the same clip the Sensor demo uses (takeoff ~1.45s, landing ~4.84s). Tap “Find the trick & analyze”.");
+});
 $("clearSourceBtn").addEventListener("click", () => {
   if (objectUrl) URL.revokeObjectURL(objectUrl);
   objectUrl = null; state.videoURL = null; state.videoKind = null; state.videoName = "";
@@ -1760,8 +1790,8 @@ async function runAutoScan() {
   const run = {
     id: "run-" + Date.now().toString(36) + "-" + Math.floor(Math.random() * 1e6).toString(36),
     title: state.videoName || "Clip analysis",
-    source: state.videoKind === "link" ? "link" : "upload",
-    sourceRef: state.videoKind === "link" ? state.videoName : "",
+    source: state.videoKind === "demo" ? "demo" : state.videoKind === "link" ? "link" : "upload",
+    sourceRef: state.videoKind === "demo" || state.videoKind === "link" ? state.videoName : "",
     createdAt: Date.now(), updatedAt: Date.now(),
     status: "processing", error: "", stats: null, verification: null, frames: [], window: null, notes: [],
   };
